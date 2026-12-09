@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070B18">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="ARCADE NEXUS؛ مجموعه‌ای از بازی مار، پک‌من و حدس عدد.">
+  <title>ARCADE NEXUS | بازی‌ها</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main id="app">
+    <section id="home-screen" class="screen" aria-labelledby="home-title">
+      <div class="panel home-panel">
+        <div class="eyebrow">✦ ARCADE NEXUS ✦</div>
+        <h1 id="home-title">منو</h1>
+        <p class="muted">یک بازی انتخاب کن و رکورد خودت را بهتر کن!</p>
+        <div class="cards">
+          <article class="game-card">
+            <div class="emoji" aria-hidden="true">🐍</div>
+            <h2>مار بازی</h2>
+            <p>سیب‌ها را جمع کن و رکوردت را بالا ببر.</p>
+            <div class="record" id="snake-home-record">بهترین رکورد: ۰</div>
+            <button class="primary green" id="open-snake" type="button">▶ بازی کن</button>
+          </article>
+          <article class="game-card">
+            <div class="emoji" aria-hidden="true">👾</div>
+            <h2>پک‌من</h2>
+            <p>نقطه‌ها را جمع کن و از ارواح دوری کن.</p>
+            <div class="record" id="maze-home-record">بهترین رکورد: ۰</div>
+            <button class="primary purple" id="open-maze" type="button">▶ بازی کن</button>
+          </article>
+          <article class="game-card">
+            <div class="emoji" aria-hidden="true">🔢</div>
+            <h2>حدس عدد</h2>
+            <p>عدد مخفی را در فرصت‌های محدود پیدا کن.</p>
+            <div class="record">سه درجه سختی</div>
+            <button class="primary orange" id="open-guess" type="button">▶ بازی کن</button>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="snake-screen" class="screen hidden" aria-labelledby="snake-title">
+      <div class="panel">
+        <header class="game-header">
+          <div class="eyebrow">ARCADE NEXUS</div>
+          <h1 id="snake-title">🐍 مار بازی</h1>
+          <p class="muted">سیب‌ها رو جمع کن و به دیوار یا بدن خودت برخورد نکن.</p>
+        </header>
+        <div class="score" id="snake-score" aria-live="polite">امتیاز: ۰</div>
+        <div class="board-frame">
+          <canvas id="snake-canvas" width="297" height="297" aria-label="صفحه بازی مار"></canvas>
+        </div>
+        <div class="dpad" aria-label="کنترل جهت مار">
+          <button type="button" data-dir="up" aria-label="بالا">▲</button>
+          <div class="dpad-row">
+            <button type="button" data-dir="left" aria-label="چپ">◀</button>
+            <button type="button" data-dir="down" aria-label="پایین">▼</button>
+            <button type="button" data-dir="right" aria-label="راست">▶</button>
+          </div>
+        </div>
+        <p class="status" id="snake-status" aria-live="polite">با کلیدهای جهت‌نما یا دکمه‌ها حرکت کن</p>
+        <div class="actions" id="snake-actions"></div>
+        <button class="secondary back-home" type="button">⌂ بازگشت به منو</button>
+      </div>
+    </section>
+
+    <section id="maze-screen" class="screen hidden" aria-labelledby="maze-title">
+      <div class="panel maze-panel">
+        <header class="game-header">
+          <div class="eyebrow">ARCADE NEXUS</div>
+          <h1 id="maze-title">👾 پک‌من</h1>
+          <p class="muted">ده مرحله؛ هر مرحله بزرگ‌تر و دشوارتر</p>
+        </header>
+        <div class="level" id="maze-level">مرحله ۱ از ۱۰</div>
+        <div class="score" id="maze-score" aria-live="polite">امتیاز: ۰</div>
+        <div class="lives" id="maze-lives" aria-live="polite">❤️ ❤️ ❤️</div>
+        <div class="maze-frame">
+          <canvas id="maze-canvas" aria-label="هزارتوی بازی پک‌من"></canvas>
+        </div>
+        <div class="dpad" aria-label="کنترل جهت پک‌من">
+          <button type="button" data-maze-dir="up" aria-label="بالا">▲</button>
+          <div class="dpad-row">
+            <button type="button" data-maze-dir="left" aria-label="چپ">◀</button>
+            <button type="button" data-maze-dir="down" aria-label="پایین">▼</button>
+            <button type="button" data-maze-dir="right" aria-label="راست">▶</button>
+          </div>
+        </div>
+        <div class="actions" id="maze-actions"></div>
+        <button class="secondary back-home" type="button">⌂ بازگشت به منو</button>
+      </div>
+    </section>
+
+    <section id="guess-home-screen" class="screen hidden" aria-labelledby="guess-home-title">
+      <div class="panel">
+        <header class="game-header">
+          <div class="eyebrow">ARCADE NEXUS</div>
+          <h1 id="guess-home-title">🔢 حدس عدد</h1>
+          <p class="muted">درجه سختی را انتخاب کن و عدد مخفی را پیدا کن.</p>
+        </header>
+        <div class="difficulty">
+          <div><button class="primary green" type="button" data-level="easy">راحت</button><p>۱ تا ۱۰</p></div>
+          <div><button class="primary orange" type="button" data-level="medium">متوسط</button><p>۱ تا ۱۰۰</p></div>
+          <div><button class="primary red" type="button" data-level="hard">سخت</button><p>۱ تا ۱۰۰۰</p></div>
+        </div>
+        <button class="secondary back-home" type="button">⌂ بازگشت به منو</button>
+      </div>
+    </section>
+
+    <section id="guess-screen" class="screen hidden" aria-labelledby="guess-title">
+      <div class="panel">
+        <header class="game-header">
+          <div class="eyebrow">ARCADE NEXUS</div>
+          <h1 id="guess-title">🔢 حدس عدد</h1>
+        </header>
+        <div class="stats">
+          <div><small>درجه سختی</small><strong id="guess-difficulty">راحت</strong></div>
+          <div><small>محدوده اعداد</small><strong id="guess-range">۱ تا ۱۰</strong></div>
+          <div><small>فرصت باقی‌مانده</small><strong id="guess-tries">۳</strong></div>
+        </div>
+        <form id="guess-form" novalidate>
+          <input id="guess-input" type="number" inputmode="numeric" step="1" placeholder="عدد مورد نظرت" autocomplete="off" aria-label="عدد حدس زده شده">
+          <button class="primary blue" type="submit" id="guess-submit">ثبت حدس</button>
+        </form>
+        <p class="result" id="guess-result" aria-live="polite"></p>
+        <div class="actions" id="guess-actions"></div>
+        <button class="secondary back-home" type="button">⌂ بازگشت به منو</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
