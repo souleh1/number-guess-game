@@ -1,5 +1,6 @@
 import asyncio
 import random
+from math import pi
 from collections import deque
 import flet as ft
 import flet.canvas as cv
@@ -114,9 +115,22 @@ def main(page: ft.Page):
             ),
         )
 
-    def small_button(text, callback, color="#243653"):
+    def small_button(callback, angle=0, color="#243653"):
+        arrow = ft.Icon(
+            ft.Icons.ARROW_UPWARD,
+            color="#FFFFFF",
+            size=23,
+            rotate=angle,
+        )
+        centered_arrow = ft.Container(
+            content=arrow,
+            width=58,
+            height=48,
+            alignment=ft.Alignment.CENTER,
+            padding=0,
+        )
         return ft.Button(
-            content=ft.Text(text, font_family_fallback=["Noto Color Emoji"]),
+            content=centered_arrow,
             on_click=callback,
             width=58,
             height=48,
@@ -124,6 +138,8 @@ def main(page: ft.Page):
                 bgcolor=color,
                 color="#FFFFFF",
                 elevation=8,
+                padding=0,
+                alignment=ft.Alignment.CENTER,
                 shape=ft.RoundedRectangleBorder(radius=13),
             ),
         )
@@ -238,12 +254,15 @@ def main(page: ft.Page):
     def direction_pad(callback):
         return ft.Column(
             controls=[
-                ft.Row(controls=[small_button("▲", lambda e: callback("up"))], alignment=ft.MainAxisAlignment.CENTER),
+                ft.Row(
+                    controls=[small_button(lambda e: callback("up"), angle=0)],
+                    alignment=ft.MainAxisAlignment.CENTER,
+                ),
                 ft.Row(
                     controls=[
-                        small_button("◀", lambda e: callback("left")),
-                        small_button("▼", lambda e: callback("down")),
-                        small_button("▶", lambda e: callback("right")),
+                        small_button(lambda e: callback("left"), angle=-pi / 2),
+                        small_button(lambda e: callback("down"), angle=pi),
+                        small_button(lambda e: callback("right"), angle=pi / 2),
                     ],
                     alignment=ft.MainAxisAlignment.CENTER,
                     spacing=9,
