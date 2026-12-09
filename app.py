@@ -11,6 +11,11 @@ APP_PREFIX = "guess0011.arcade"
 def main(page: ft.Page):
     page.title = "منو | بازی‌ها"
     page.theme_mode = ft.ThemeMode.DARK
+    page.fonts = {
+        "Vazirmatn": "/fonts/Vazirmatn-Regular.ttf",
+        "Noto Color Emoji": "/fonts/NotoColorEmoji.ttf",
+    }
+    page.theme = ft.Theme(font_family="Vazirmatn")
     page.bgcolor = "#070B18"
     page.padding = 14
     page.spacing = 12
@@ -70,6 +75,7 @@ def main(page: ft.Page):
             color=color,
             weight=ft.FontWeight.BOLD if bold else ft.FontWeight.NORMAL,
             text_align=ft.TextAlign.CENTER,
+            font_family_fallback=["Noto Color Emoji"],
         )
 
     def number_range_text(low, high):
@@ -95,7 +101,7 @@ def main(page: ft.Page):
 
     def make_button(text, color, callback, width=220, height=48):
         return ft.Button(
-            content=text,
+            content=ft.Text(text, font_family_fallback=["Noto Color Emoji"]),
             on_click=callback,
             width=width,
             height=height,
@@ -110,7 +116,7 @@ def main(page: ft.Page):
 
     def small_button(text, callback, color="#243653"):
         return ft.Button(
-            content=text,
+            content=ft.Text(text, font_family_fallback=["Noto Color Emoji"]),
             on_click=callback,
             width=58,
             height=48,
@@ -1139,7 +1145,7 @@ def main(page: ft.Page):
     def show_guess_game():
         page.clean()
         low, high = state["guess_range"]
-        result_label = ft.Text("", size=15, color="#CBD5E1", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
+        result_label = ft.Text("", size=15, color="#CBD5E1", weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, font_family_fallback=["Noto Color Emoji"])
         tries_label = app_text(str(state["guess_tries"]), 20, "#FBBF24", True)
         action_area = ft.Row(alignment=ft.MainAxisAlignment.CENTER, wrap=True, spacing=10)
 
@@ -1247,4 +1253,4 @@ def main(page: ft.Page):
     page.run_task(load_records)
 
 
-ft.run(main)
+ft.run(main, assets_dir="assets")
