@@ -277,6 +277,9 @@ def main(page: ft.Page):
     snake_food_sprite = None
     snake_segment_sprites = []
     snake_score_label = None
+    snake_rendered_direction = None
+    snake_rendered_count = 0
+    snake_rendered_food = None
     snake_status_label = None
     snake_actions = None
 
@@ -347,7 +350,7 @@ def main(page: ft.Page):
             cv.Circle(x=6.7, y=10.3, radius=1.5, paint=snake_paint("#FCA5A5")),
         ]
 
-    def make_snake_sprite(shapes, x, y, animation_ms=190):
+    def make_snake_sprite(shapes, x, y, animation_ms=165):
         return ft.Container(
             content=cv.Canvas(width=SNAKE_CELL, height=SNAKE_CELL, shapes=shapes),
             width=SNAKE_CELL,
@@ -358,10 +361,12 @@ def main(page: ft.Page):
         )
 
     def render_snake():
+        nonlocal snake_rendered_direction, snake_rendered_count, snake_rendered_food
         body = state["snake_body"]
         if snake_stack is None:
             return
 
+        old_count = len(snake_segment_sprites)
         while len(snake_segment_sprites) < len(body):
             index = len(snake_segment_sprites)
             x, y = body[index]
@@ -370,23 +375,36 @@ def main(page: ft.Page):
         while len(snake_segment_sprites) > len(body):
             snake_segment_sprites.pop()
 
-        for index, (sprite, position) in enumerate(zip(snake_segment_sprites, body)):
-            x, y = position
+        # فهرست کنترل‌های Stack فقط هنگام بلندتر یا کوتاه‌تر شدن مار تغییر می‌کند.
+        if old_count != len(snake_segment_sprites) or snake_rendered_count != len(snake_segment_sprites):
+            snake_stack.controls = [snake_grid_canvas, snake_food_sprite] + snake_segment_sprites
+            snake_rendered_count = len(snake_segment_sprites)
+
+        # شکل سر فقط هنگام تغییر جهت دوباره ساخته می‌شود؛ شکل بدن ثابت می‌ماند.
+        if body and snake_rendered_direction != state["snake_direction"]:
+            snake_segment_sprites[0].content.shapes = snake_head_shapes(state["snake_direction"])
+            snake_rendered_direction = state["snake_direction"]
+
+        for sprite, (x, y) in zip(snake_segment_sprites, body):
             sprite.left = x * SNAKE_PITCH
             sprite.top = y * SNAKE_PITCH
-            sprite.content.shapes = snake_head_shapes(state["snake_direction"]) if index == 0 else snake_body_shapes(index)
 
-        if state["snake_food"] is not None:
-            fx, fy = state["snake_food"]
-            snake_food_sprite.left = fx * SNAKE_PITCH
-            snake_food_sprite.top = fy * SNAKE_PITCH
+        food = state["snake_food"]
+        if food is not None:
+            if food != snake_rendered_food:
+                fx, fy = food
+                snake_food_sprite.left = fx * SNAKE_PITCH
+                snake_food_sprite.top = fy * SNAKE_PITCH
+                snake_rendered_food = food
             snake_food_sprite.visible = True
         else:
             snake_food_sprite.visible = False
+            snake_rendered_food = None
 
-        snake_stack.controls = [snake_grid_canvas, snake_food_sprite] + snake_segment_sprites
         if snake_score_label:
-            snake_score_label.value = f"امتیاز: {state['snake_score']}    |    رکورد: {state['snake_best']}"
+            score_text = f"امتیاز: {state['snake_score']}    |    رکورد: {state['snake_best']}"
+            if snake_score_label.value != score_text:
+                snake_score_label.value = score_text
         page.update()
 
     def change_snake_direction(direction):
@@ -405,6 +423,7 @@ def main(page: ft.Page):
         page.run_task(save_record, "snake", state["snake_score"])
 
     async def snake_loop():
+        # حرکت مار با حداقل تغییرات گرافیکی در هر تکرار رسم می‌شود.
         while state["snake_running"] and state["screen"] == "snake":
             await asyncio.sleep(0.19)
             if not state["snake_running"] or state["screen"] != "snake":
@@ -445,6 +464,7 @@ def main(page: ft.Page):
     def start_snake(e=None):
         nonlocal snake_stack, snake_grid_canvas, snake_food_sprite, snake_segment_sprites
         nonlocal snake_score_label, snake_status_label, snake_actions
+        nonlocal snake_rendered_direction, snake_rendered_count, snake_rendered_food
         state["snake_running"] = False
         state["maze_running"] = False
         state["screen"] = "snake"
@@ -455,6 +475,9 @@ def main(page: ft.Page):
         spawn_snake_food()
 
         snake_segment_sprites = []
+        snake_rendered_direction = None
+        snake_rendered_count = 0
+        snake_rendered_food = None
         snake_score_label = app_text("امتیاز: 0", 15, "#FDE68A", True)
         snake_status_label = app_text("با کلیدهای جهت‌نما یا دکمه‌ها حرکت کن", 12, "#A7B5CC")
         snake_actions = ft.Row(alignment=ft.MainAxisAlignment.CENTER, wrap=True, spacing=10)
@@ -510,7 +533,11 @@ def main(page: ft.Page):
 
     maze_board_holder = None
     maze_static_canvas = None
+    maze_items_canvas = None
     maze_player_sprite = None
+    maze_last_player_visual = None
+    maze_last_frightened = None
+    maze_distance_cache = {}
     maze_ghost_sprites = []
     maze_tile_px = 18.0
     maze_score_label = None
@@ -550,6 +577,8 @@ def main(page: ft.Page):
         return min(floors, key=lambda p: abs(p[0] - target[0]) + abs(p[1] - target[1]))
 
     def generate_maze(level):
+        # نقشه جدید یعنی مسیرهای قبلی دیگر معتبر نیستند.
+        maze_distance_cache.clear()
         # هر مرحله بزرگ‌تر می‌شود؛ DFS مسیرهای پیوسته می‌سازد و چند حلقه هم اضافه می‌شود.
         width = MAZE_BASE_W + (level - 1) * 2
         height = MAZE_BASE_H + (level - 1) * 2
@@ -628,6 +657,10 @@ def main(page: ft.Page):
 
     def maze_distance_map(target):
         target = nearest_floor(target)
+        cached = maze_distance_cache.get(target)
+        if cached is not None:
+            return cached
+
         distances = {target: 0}
         queue = deque([target])
         while queue:
@@ -636,23 +669,35 @@ def main(page: ft.Page):
                 if neighbor not in distances:
                     distances[neighbor] = distances[current] + 1
                     queue.append(neighbor)
+
+        # حافظه کش محدود می‌ماند تا در مرحله‌های بزرگ بیش از حد رشد نکند.
+        if len(maze_distance_cache) >= 24:
+            maze_distance_cache.pop(next(iter(maze_distance_cache)))
+        maze_distance_cache[target] = distances
         return distances
 
     def maze_canvas_paint(color):
         return ft.Paint(color=color, style=ft.PaintingStyle.FILL)
 
     def build_maze_static_shapes():
+        # دیوارها در طول بازی عوض نمی‌شوند؛ بنابراین فقط یک بار رسم می‌شوند.
         cell = maze_tile_px
         width = state["maze_width"]
         height = state["maze_height"]
         shapes = [cv.Rect(x=0, y=0, width=width * cell, height=height * cell, paint=maze_canvas_paint("#070D1B"))]
         for y, row in enumerate(state["maze_map"]):
             for x, tile in enumerate(row):
-                px, py = x * cell, y * cell
                 if tile == "#":
+                    px, py = x * cell, y * cell
                     shapes.append(cv.Rect(x=px + 0.6, y=py + 0.6, width=cell - 1.2, height=cell - 1.2, border_radius=cell * 0.22, paint=maze_canvas_paint("#173B75")))
                     shapes.append(cv.Line(x1=px + 2, y1=py + 2, x2=px + cell - 3, y2=py + 2, paint=ft.Paint(color="#4B78BC", stroke_width=1.1)))
                     shapes.append(cv.Line(x1=px + 2, y1=py + 2, x2=px + 2, y2=py + cell - 3, paint=ft.Paint(color="#315A98", stroke_width=1.0)))
+        return shapes
+
+    def build_maze_items_shapes():
+        # آیتم‌ها از دیوارها جدا هستند تا با جمع شدن نقطه، دیوارهای کل نقشه بازسازی نشوند.
+        cell = maze_tile_px
+        shapes = []
         for x, y in state["maze_dots"]:
             cx, cy = (x + 0.5) * cell, (y + 0.5) * cell
             shapes.append(cv.Circle(x=cx, y=cy, radius=max(1.7, cell * 0.095), paint=maze_canvas_paint("#FDE68A")))
@@ -709,7 +754,10 @@ def main(page: ft.Page):
         return shapes
 
     def create_maze_board():
-        nonlocal maze_static_canvas, maze_player_sprite, maze_ghost_sprites, maze_tile_px
+        nonlocal maze_static_canvas, maze_items_canvas, maze_player_sprite, maze_ghost_sprites, maze_tile_px
+        nonlocal maze_last_player_visual, maze_last_frightened
+        maze_last_player_visual = None
+        maze_last_frightened = None
         width = state["maze_width"]
         height = state["maze_height"]
         viewport_width = page.width or 560
@@ -718,6 +766,7 @@ def main(page: ft.Page):
         board_width = width * maze_tile_px
         board_height = height * maze_tile_px
         maze_static_canvas = cv.Canvas(width=board_width, height=board_height, shapes=build_maze_static_shapes())
+        maze_items_canvas = cv.Canvas(width=board_width, height=board_height, shapes=build_maze_items_shapes())
         maze_player_sprite = ft.Container(
             content=cv.Canvas(width=maze_tile_px, height=maze_tile_px, shapes=pacman_sprite_shapes("right", True)),
             width=maze_tile_px,
@@ -743,7 +792,7 @@ def main(page: ft.Page):
         maze_player_sprite.left = player_x * maze_tile_px
         maze_player_sprite.top = player_y * maze_tile_px
         board_stack = ft.Stack(
-            controls=[maze_static_canvas] + ghost_controls + [maze_player_sprite],
+            controls=[maze_static_canvas, maze_items_canvas] + ghost_controls + [maze_player_sprite],
             width=board_width,
             height=board_height,
         )
@@ -757,31 +806,50 @@ def main(page: ft.Page):
         )
 
     def update_maze_static_canvas():
-        if maze_static_canvas:
-            maze_static_canvas.shapes = build_maze_static_shapes()
+        # فقط لایه نقطه‌ها به‌روزرسانی می‌شود؛ لایه سنگین دیوارها ثابت می‌ماند.
+        if maze_items_canvas:
+            maze_items_canvas.shapes = build_maze_items_shapes()
 
     def render_maze(animation_ms=None):
+        nonlocal maze_last_player_visual, maze_last_frightened
         if maze_player_sprite:
             px, py = state["maze_player"]
-            if animation_ms is not None:
+            if animation_ms is not None and maze_player_sprite.animate_position != animation_ms:
                 maze_player_sprite.animate_position = animation_ms
                 for sprite in maze_ghost_sprites:
                     sprite.animate_position = animation_ms
             maze_player_sprite.left = px * maze_tile_px
             maze_player_sprite.top = py * maze_tile_px
-            maze_player_sprite.content.shapes = pacman_sprite_shapes(state["maze_direction"], state["maze_mouth_open"])
+
+            player_visual = (state["maze_direction"], state["maze_mouth_open"])
+            if player_visual != maze_last_player_visual:
+                maze_player_sprite.content.shapes = pacman_sprite_shapes(*player_visual)
+                maze_last_player_visual = player_visual
+
+        frightened = state["maze_power_ticks"] > 0
+        if frightened != maze_last_frightened:
+            for index, sprite in enumerate(maze_ghost_sprites):
+                sprite.content.shapes = ghost_sprite_shapes(index, frightened)
+            maze_last_frightened = frightened
+
         for index, sprite in enumerate(maze_ghost_sprites):
             if index < len(state["maze_ghosts"]):
                 gx, gy = state["maze_ghosts"][index]
                 sprite.left = gx * maze_tile_px
                 sprite.top = gy * maze_tile_px
-                sprite.content.shapes = ghost_sprite_shapes(index, state["maze_power_ticks"] > 0)
+
         if maze_score_label:
-            maze_score_label.value = f"امتیاز: {state['maze_score']}   |   رکورد: {state['maze_best']}"
+            score_text = f"امتیاز: {state['maze_score']}   |   رکورد: {state['maze_best']}"
+            if maze_score_label.value != score_text:
+                maze_score_label.value = score_text
         if maze_lives_label:
-            maze_lives_label.value = "❤️ " * state["maze_lives"] if state["maze_lives"] > 0 else "بدون جان باقی‌مانده"
+            lives_text = "❤️ " * state["maze_lives"] if state["maze_lives"] > 0 else "بدون جان باقی‌مانده"
+            if maze_lives_label.value != lives_text:
+                maze_lives_label.value = lives_text
         if maze_level_label:
-            maze_level_label.value = f"مرحله {state['maze_level']} از {MAZE_MAX_LEVEL}"
+            level_text = f"مرحله {state['maze_level']} از {MAZE_MAX_LEVEL}"
+            if maze_level_label.value != level_text:
+                maze_level_label.value = level_text
         page.update()
 
     def request_maze_direction(direction):
@@ -925,7 +993,7 @@ def main(page: ft.Page):
         while state["maze_running"] and state["screen"] == "maze" and not state["maze_over"]:
             level = state["maze_level"]
             step_seconds = max(0.105, 0.215 - (level - 1) * 0.0105)
-            animation_ms = int(step_seconds * 1000)
+            animation_ms = max(60, int(step_seconds * 0.88 * 1000))
             state["maze_ticks"] += 1
             state["maze_mouth_open"] = not state["maze_mouth_open"]
 
