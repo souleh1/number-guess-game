@@ -11,10 +11,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=chess-clock-2">
+  <link rel="stylesheet" href="style.css?v=chess-offline-1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="game.js?v=chess-clock-2" defer></script>
-  <script src="chess.js?v=chess-clock-2" defer></script>
+  <script src="game.js?v=chess-offline-1" defer></script>
+  <script src="chess.js?v=chess-offline-1" defer></script>
+  <script src="offline_chess_engine.js?v=chess-offline-1" defer></script>
+  <script src="offline_chess.js?v=chess-offline-1" defer></script>
 </head>
 <body>
   <main id="app">
@@ -47,9 +49,9 @@
           </article>
           <article class="game-card">
             <div class="emoji" aria-hidden="true">♟️</div>
-            <h2>شطرنج دونفره</h2>
-            <p>با یکی از اعضای گروه، شطرنج آنلاین بازی کن.</p>
-            <div class="record">دو بازیکن · نوبتی</div>
+            <h2>شطرنج</h2>
+            <p>آنلاین با اعضای گروه یا تک‌نفره با کامپیوتر بازی کن.</p>
+            <div class="record">آنلاین · تک‌نفره</div>
             <button class="primary blue" id="open-chess" type="button">♟ شروع شطرنج</button>
           </article>
         </div>
@@ -147,24 +149,79 @@
     <section id="chess-screen" class="screen hidden" aria-labelledby="chess-title">
       <div class="panel chess-panel">
         <header class="game-header">
-          <div class="eyebrow">ARCADE NEXUS · MULTIPLAYER</div>
-          <h1 id="chess-title">♟ شطرنج دونفره</h1>
-          <p class="muted" id="chess-subtitle">با یکی از اعضای گروه بازی کن.</p>
+          <div class="eyebrow">ARCADE NEXUS · CHESS</div>
+          <h1 id="chess-title">♟ شطرنج</h1>
+          <p class="muted" id="chess-subtitle">آنلاین با اعضای گروه یا تک‌نفره در برابر کامپیوتر بازی کن.</p>
         </header>
         <div id="chess-intro" class="chess-intro">
-          <p>زمان بازی را انتخاب کن، دعوت را بساز و منتظر پیوستن حریف بمان.</p>
-          <div class="chess-settings">
-            <label for="chess-time-control">زمان هر بازیکن</label>
-            <select id="chess-time-control">
-              <option value="60">۱ دقیقه</option>
-              <option value="180">۳ دقیقه</option>
-              <option value="300" selected>۵ دقیقه</option>
-              <option value="600">۱۰ دقیقه</option>
-              <option value="900">۱۵ دقیقه</option>
-            </select>
-            <button id="chess-create-invite" class="primary blue" type="button">ساخت دعوت شطرنج</button>
-            <button id="chess-send-invite" class="primary green hidden" type="button">ارسال دعوت در گروه</button>
-            <p id="chess-create-message" class="chess-message" aria-live="polite">بعد از ساخت دعوت، دکمهٔ ارسال در گروه ظاهر می‌شود.</p>
+          <div id="chess-mode-select" class="chess-mode-select">
+            <p>روش بازی را انتخاب کن:</p>
+            <button id="chess-select-online" class="primary blue" type="button">♟ بازی دونفره آنلاین</button>
+            <button id="chess-select-offline" class="primary green" type="button">🤖 بازی تک‌نفره با کامپیوتر</button>
+          </div>
+          <div id="chess-online-settings" class="hidden">
+            <p>زمان بازی را انتخاب کن، دعوت را بساز و منتظر پیوستن حریف بمان.</p>
+            <div class="chess-settings">
+              <label for="chess-time-control">زمان هر بازیکن</label>
+              <select id="chess-time-control">
+                <option value="60">۱ دقیقه</option>
+                <option value="180">۳ دقیقه</option>
+                <option value="300" selected>۵ دقیقه</option>
+                <option value="600">۱۰ دقیقه</option>
+                <option value="900">۱۵ دقیقه</option>
+              </select>
+              <button id="chess-create-invite" class="primary blue" type="button">ساخت دعوت شطرنج</button>
+              <button id="chess-send-invite" class="primary green hidden" type="button">ارسال دعوت در گروه</button>
+              <p id="chess-create-message" class="chess-message" aria-live="polite">بعد از ساخت دعوت، دکمهٔ ارسال در گروه ظاهر می‌شود.</p>
+              <button id="chess-online-back-modes" class="secondary" type="button">بازگشت به انتخاب حالت</button>
+            </div>
+          </div>
+          <div id="chess-offline-settings" class="hidden">
+            <p>در این حالت با کامپیوتر بازی می‌کنی؛ حرکت‌های حریف در خود دستگاه محاسبه می‌شوند.</p>
+            <div class="offline-difficulty">
+              <label for="chess-ai-difficulty">درجه سختی را انتخاب کن</label>
+              <input id="chess-ai-difficulty" type="range" min="1" max="3" step="1" value="1" aria-label="درجه سختی کامپیوتر">
+              <div class="offline-difficulty-labels" aria-hidden="true">
+                <span>راحت</span><span>متوسط</span><span>سخت</span>
+              </div>
+              <strong id="chess-ai-difficulty-name">راحت</strong>
+              <button id="chess-start-offline" class="primary green" type="button">شروع بازی تک‌نفره</button>
+              <button id="chess-offline-back-modes" class="secondary" type="button">بازگشت به انتخاب حالت</button>
+            </div>
+          </div>
+        </div>
+        <div id="chess-offline-ui" class="chess-game-ui hidden">
+          <div class="chess-players">
+            <div class="chess-player-card">
+              <div class="chess-player-heading"><small>سفید</small><span>شما</span></div>
+              <strong id="chess-offline-human-name">بازیکن</strong>
+              <small>مهره‌های سفید</small>
+              <div class="chess-time-control-display">بازیکن انسانی</div>
+            </div>
+            <div class="chess-player-card">
+              <div class="chess-player-heading"><small>سیاه</small><span>حریف</span></div>
+              <strong>کامپیوتر</strong>
+              <small id="chess-offline-ai-level">درجه سختی: راحت</small>
+              <div class="chess-time-control-display">هوش مصنوعی محلی</div>
+            </div>
+          </div>
+          <div id="chess-offline-status" class="chess-status" aria-live="polite">آماده شروع بازی</div>
+          <div id="chess-offline-board" class="chess-board" role="group" aria-label="صفحه شطرنج تک‌نفره"></div>
+          <div id="chess-offline-promotion" class="chess-promotion hidden">
+            <span>مهرهٔ ارتقا را انتخاب کن:</span>
+            <div class="chess-promotion-buttons">
+              <button type="button" data-offline-promotion="q">وزیر</button>
+              <button type="button" data-offline-promotion="r">رخ</button>
+              <button type="button" data-offline-promotion="b">فیل</button>
+              <button type="button" data-offline-promotion="n">اسب</button>
+              <button type="button" id="chess-offline-cancel-promotion" class="secondary">لغو</button>
+            </div>
+          </div>
+          <p id="chess-offline-message" class="chess-message" aria-live="polite">تو با مهره‌های سفید بازی می‌کنی.</p>
+          <div class="chess-actions offline-chess-actions">
+            <button id="chess-offline-undo" class="secondary" type="button">↶ بازگشت یک نوبت</button>
+            <button id="chess-offline-restart" class="primary blue" type="button">↻ بازی مجدد</button>
+            <button id="chess-offline-change-level" class="secondary" type="button">تغییر درجه سختی</button>
           </div>
         </div>
         <div id="chess-game-ui" class="chess-game-ui hidden">

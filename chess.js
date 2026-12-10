@@ -59,7 +59,11 @@
       headers: { ...apiHeaders(), ...(options.headers || {}) }
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "ارتباط با سرور بازی ناموفق بود.");
+    if (!response.ok) {
+      const error = new Error(data.error || "ارتباط با سرور بازی ناموفق بود.");
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
 
@@ -298,7 +302,15 @@
       receiveState(data);
       render();
     } catch (error) {
-      if (showErrors) setMessage(error.message, true);
+      if (error.status === 404 || error.status === 410) {
+        stopped = true;
+        clearTimeout(pollTimer);
+        if (clockTimer) clearInterval(clockTimer);
+        clockTimer = null;
+        setMessage("این دعوت منقضی شده یا دیگر در دسترس نیست. یک دعوت تازه بساز.", true);
+      } else if (showErrors) {
+        setMessage(error.message, true);
+      }
     }
   }
 
@@ -428,10 +440,14 @@
     stopped = false;
     pendingInlineQuery = "";
     $("chess-game-ui").classList.add("hidden");
+    $("chess-offline-ui")?.classList.add("hidden");
     $("chess-intro").classList.remove("hidden");
+    $("chess-mode-select")?.classList.remove("hidden");
+    $("chess-online-settings")?.classList.add("hidden");
+    $("chess-offline-settings")?.classList.add("hidden");
     $("chess-send-invite").classList.add("hidden");
     $("chess-create-invite").disabled = false;
-    setMessage("زمان هر بازیکن را انتخاب کن و دعوت را بساز.", false, "chess-create-message");
+    setMessage("روش بازی را انتخاب کن.", false, "chess-create-message");
   });
 
   $("chess-create-invite")?.addEventListener("click", createInvite);
