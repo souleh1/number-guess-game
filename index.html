@@ -11,15 +11,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=chess-offline-2">
+  <link rel="stylesheet" href="style.css?v=chess-polish-2">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="game.js?v=chess-offline-1" defer></script>
-  <script src="chess.js?v=chess-offline-1" defer></script>
-  <script src="offline_chess_engine.js?v=chess-offline-1" defer></script>
-  <script src="offline_chess.js?v=chess-offline-2" defer></script>
+  <script src="arcade_sounds.js?v=effects-1" defer></script>
+  <script src="game.js?v=chess-polish-2" defer></script>
+  <script src="chess.js?v=chess-polish-2" defer></script>
+  <script src="offline_chess_engine.js?v=chess-polish-2" defer></script>
+  <script src="offline_chess.js?v=chess-polish-2" defer></script>
 </head>
 <body>
   <main id="app">
+    <button id="arcade-sound-toggle" class="sound-toggle" type="button" aria-pressed="true">🔊 صدا: روشن</button>
     <section id="home-screen" class="screen" aria-labelledby="home-title">
       <div class="panel home-panel">
         <div class="eyebrow">✦ ARCADE NEXUS ✦</div>
@@ -177,23 +179,15 @@
             </div>
           </div>
           <div id="chess-offline-settings" class="hidden">
-            <p>در این حالت با کامپیوتر بازی می‌کنی؛ حرکت‌های حریف در خود دستگاه محاسبه می‌شوند.</p>
+            <p>با کامپیوتر بازی کن و درجه سختی دلخواهت را انتخاب کن.</p>
             <div class="offline-difficulty">
-              <div class="offline-color-choice" role="group" aria-label="انتخاب رنگ مهره‌های بازیکن">
-                <span class="offline-color-title">رنگ مهره‌های تو</span>
-                <div class="offline-color-options">
-                  <label class="offline-color-option">
-                    <input type="radio" name="chess-player-color" value="1" checked>
-                    <span class="offline-color-piece">♔</span><span>سفید</span>
-                  </label>
-                  <label class="offline-color-option">
-                    <input type="radio" name="chess-player-color" value="-1">
-                    <span class="offline-color-piece">♚</span><span>سیاه</span>
-                  </label>
-                </div>
+              <label>رنگ مهره‌های تو</label>
+              <div class="offline-color-choices" role="group" aria-label="انتخاب رنگ مهره‌ها">
+                <button id="chess-color-white" class="color-choice active" type="button" aria-pressed="true">♙ سفید</button>
+                <button id="chess-color-black" class="color-choice" type="button" aria-pressed="false">♟ سیاه</button>
               </div>
               <label for="chess-ai-difficulty">درجه سختی را انتخاب کن</label>
-              <input id="chess-ai-difficulty" type="range" min="1" max="3" step="1" value="1" aria-label="درجه سختی کامپیوتر">
+              <input id="chess-ai-difficulty" type="range" min="1" max="3" step="0.01" value="1" aria-label="درجه سختی کامپیوتر">
               <div class="offline-difficulty-labels" aria-hidden="true">
                 <span>راحت</span><span>متوسط</span><span>سخت</span>
               </div>
@@ -206,16 +200,16 @@
         <div id="chess-offline-ui" class="chess-game-ui hidden">
           <div class="chess-players">
             <div class="chess-player-card">
-              <div class="chess-player-heading"><small>سفید</small><span id="chess-offline-white-role">شما</span></div>
-              <strong id="chess-offline-white-name">شما</strong>
-              <small id="chess-offline-white-piece-label">مهره‌های شما</small>
-              <div class="chess-time-control-display" id="chess-offline-white-meta">بازیکن انسانی</div>
+              <div class="chess-player-heading"><small>سفید</small><span id="chess-offline-white-badge">شما</span></div>
+              <strong id="chess-offline-white-name">بازیکن</strong>
+              <small id="chess-offline-white-detail">مهره‌های سفید</small>
+              <div class="chess-time-control-display" id="chess-offline-white-kind">بازیکن انسانی</div>
             </div>
             <div class="chess-player-card">
-              <div class="chess-player-heading"><small>سیاه</small><span id="chess-offline-black-role">حریف</span></div>
+              <div class="chess-player-heading"><small>سیاه</small><span id="chess-offline-black-badge">حریف</span></div>
               <strong id="chess-offline-black-name">کامپیوتر</strong>
-              <small id="chess-offline-black-piece-label">مهره‌های کامپیوتر</small>
-              <div class="chess-time-control-display" id="chess-offline-black-meta">درجه سختی: راحت</div>
+              <small id="chess-offline-black-detail">درجه سختی: راحت</small>
+              <div class="chess-time-control-display" id="chess-offline-black-kind">هوش مصنوعی محلی</div>
             </div>
           </div>
           <div id="chess-offline-status" class="chess-status" aria-live="polite">آماده شروع بازی</div>
@@ -234,7 +228,7 @@
           <div class="chess-actions offline-chess-actions">
             <button id="chess-offline-undo" class="secondary" type="button">↶ بازگشت یک نوبت</button>
             <button id="chess-offline-restart" class="primary blue" type="button">↻ بازی مجدد</button>
-            <button id="chess-offline-change-level" class="secondary" type="button">تغییر تنظیمات بازی</button>
+            <button id="chess-offline-change-level" class="secondary" type="button">تغییر درجه سختی</button>
           </div>
         </div>
         <div id="chess-game-ui" class="chess-game-ui hidden">

@@ -19,7 +19,8 @@
   let pendingPromotion = [];
   let lastMoveUci = "";
   let difficulty = 1;
-  let humanColor = 1; // 1 = White, -1 = Black
+  let humanColor = 1;
+  let lastAnimatedMoveUci = "";
   let worker = null;
   let aiThinking = false;
   let requestId = 0;
@@ -59,15 +60,14 @@
 
   function startOfflineGame() {
     stopWorker();
-    difficulty = Number($("chess-ai-difficulty").value || 1);
-    const selectedColor = document.querySelector('input[name="chess-player-color"]:checked');
-    humanColor = selectedColor ? Number(selectedColor.value) : 1;
+    difficulty = Math.max(1, Math.min(3, Math.round(Number($("chess-ai-difficulty").value || 1))));
     state = rules.parseFen(rules.START_FEN);
     history = [state];
     moveHistory = [];
     selected = null;
     pendingPromotion = [];
     lastMoveUci = "";
+    lastAnimatedMoveUci = "";
     offlineActive = true;
     aiThinking = false;
     $("chess-mode-select")?.classList.add("hidden");
@@ -77,15 +77,23 @@
     $("chess-game-ui")?.classList.add("hidden");
     $("chess-offline-ui")?.classList.remove("hidden");
     $("chess-offline-promotion")?.classList.add("hidden");
-    setText("chess-offline-ai-level", `درجه سختی: ${DIFFICULTIES[difficulty]}`);
-    updatePlayerCards();
+    const humanName = "شما";
+    const computerName = "کامپیوتر";
+    const whiteIsHuman = humanColor === 1;
+    setText("chess-offline-white-badge", whiteIsHuman ? "شما" : "حریف");
+    setText("chess-offline-white-name", whiteIsHuman ? humanName : computerName);
+    setText("chess-offline-white-detail", whiteIsHuman ? "مهره‌های سفید" : `درجه سختی: ${DIFFICULTIES[difficulty]}`);
+    setText("chess-offline-white-kind", whiteIsHuman ? "بازیکن انسانی" : "هوش مصنوعی محلی");
+    setText("chess-offline-black-badge", whiteIsHuman ? "حریف" : "شما");
+    setText("chess-offline-black-name", whiteIsHuman ? computerName : humanName);
+    setText("chess-offline-black-detail", whiteIsHuman ? `درجه سختی: ${DIFFICULTIES[difficulty]}` : "مهره‌های سیاه");
+    setText("chess-offline-black-kind", whiteIsHuman ? "هوش مصنوعی محلی" : "بازیکن انسانی");
+    setOfflineMessage(`تو با مهره‌های ${humanColor === 1 ? "سفید" : "سیاه"} بازی می‌کنی. یک مهره را انتخاب کن و خانه مقصد را بزن.`);
     render();
     if (state.turn !== humanColor) {
       aiThinking = true;
       render();
       requestComputerMove();
-    } else {
-      setOfflineMessage(`تو با مهره‌های ${humanColor === 1 ? "سفید" : "سیاه"} بازی می‌کنی. یک مهره را انتخاب کن و خانه مقصد را بزن.`);
     }
   }
 
@@ -93,25 +101,32 @@
     return rules.gameStatus(history);
   }
 
-  function getOfflineResultText(status) {
-    if (status.done && status.check) {
-      return state.turn === humanColor
-        ? "مات شدی؛ کامپیوتر برنده شد."
-        : "آفرین! کامپیوتر مات شد و تو برنده شدی.";
-    }
-    return status.text;
+  function squareViewPosition(square) {
+    const file = "abcdefgh".indexOf(square[0]);
+    const rank = Number(square[1]);
+    return humanColor === 1
+      ? { col: file, row: 8 - rank }
+      : { col: 7 - file, row: rank - 1 };
   }
 
-  function updatePlayerCards() {
-    const humanIsWhite = humanColor === 1;
-    setText("chess-offline-white-role", humanIsWhite ? "شما" : "حریف");
-    setText("chess-offline-white-name", humanIsWhite ? "شما" : "کامپیوتر");
-    setText("chess-offline-white-piece-label", humanIsWhite ? "مهره‌های شما" : "مهره‌های کامپیوتر");
-    setText("chess-offline-white-meta", humanIsWhite ? "بازیکن انسانی" : `درجه سختی: ${DIFFICULTIES[difficulty]}`);
-    setText("chess-offline-black-role", humanIsWhite ? "حریف" : "شما");
-    setText("chess-offline-black-name", humanIsWhite ? "کامپیوتر" : "شما");
-    setText("chess-offline-black-piece-label", humanIsWhite ? "مهره‌های کامپیوتر" : "مهره‌های شما");
-    setText("chess-offline-black-meta", humanIsWhite ? `درجه سختی: ${DIFFICULTIES[difficulty]}` : "بازیکن انسانی");
+  function buildMoveAnimationMap(uci, squareSize) {
+    const map = new Map();
+    if (!uci || uci.length < 4) return map;
+    const add = (from, to) => {
+      const a = squareViewPosition(from), b = squareViewPosition(to);
+      map.set(to, {
+        x: (a.col - b.col) * squareSize,
+        y: (a.row - b.row) * squareSize
+      });
+    };
+    const from = uci.slice(0, 2), to = uci.slice(2, 4);
+    add(from, to);
+    const castlingRook = {
+      e1g1: ["h1", "f1"], e1c1: ["a1", "d1"],
+      e8g8: ["h8", "f8"], e8c8: ["a8", "d8"]
+    }[from + to];
+    if (castlingRook) add(castlingRook[0], castlingRook[1]);
+    return map;
   }
 
   function renderBoard() {
@@ -121,13 +136,15 @@
     const status = getStatus();
     const lastFrom = lastMoveUci ? rules.squareIndex(lastMoveUci.slice(0, 2)) : -1;
     const lastTo = lastMoveUci ? rules.squareIndex(lastMoveUci.slice(2, 4)) : -1;
+    const shouldAnimate = !!lastMoveUci && lastMoveUci !== lastAnimatedMoveUci;
+    const squareSize = (board.clientWidth || 400) / 8;
+    const animationMap = shouldAnimate ? buildMoveAnimationMap(lastMoveUci, squareSize) : new Map();
     board.textContent = "";
-    const ranks = humanColor === 1 ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-    const files = humanColor === 1 ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const rank = ranks[row];
-        const file = files[col];
+
+    for (let displayRow = 0; displayRow < 8; displayRow++) {
+      for (let displayCol = 0; displayCol < 8; displayCol++) {
+        const rank = humanColor === 1 ? 8 - displayRow : 1 + displayRow;
+        const file = humanColor === 1 ? displayCol : 7 - displayCol;
         const index = (8 - rank) * 16 + file;
         const square = rules.squareName(index);
         const piece = state.board[index];
@@ -144,12 +161,18 @@
           const span = document.createElement("span");
           span.className = "chess-piece " + (rules.colorOf(piece) === 1 ? "white" : "black");
           span.textContent = GLYPHS[piece] || "";
+          const animation = animationMap.get(square);
+          if (animation) {
+            span.classList.add("is-moving");
+            span.style.setProperty("--piece-start-x", `${animation.x}px`);
+            span.style.setProperty("--piece-start-y", `${animation.y}px`);
+          }
           button.appendChild(span);
         }
-        if (col === 0 || row === 7) {
+        if (displayCol === 0 || displayRow === 7) {
           const coord = document.createElement("span");
           coord.className = "chess-coord";
-          coord.textContent = col === 0 ? String(rank) : "abcdefgh"[file];
+          coord.textContent = displayCol === 0 && displayRow !== 7 ? String(rank) : "abcdefgh"[file];
           button.appendChild(coord);
         }
         button.disabled = status.done || aiThinking || state.turn !== humanColor;
@@ -157,29 +180,28 @@
         board.appendChild(button);
       }
     }
+    if (shouldAnimate) lastAnimatedMoveUci = lastMoveUci;
   }
 
   function render() {
     if (!state || !offlineActive) return;
     const status = getStatus();
-    setText("chess-offline-ai-level", `درجه سختی: ${DIFFICULTIES[difficulty]}`);
-    let statusText = getOfflineResultText(status);
-    if (!status.done) {
-      statusText = aiThinking ? "کامپیوتر در حال فکر کردن است…" : (state.turn === humanColor ? "نوبت توست." : "نوبت کامپیوتر است.");
-      if (status.check) statusText += " · کیش";
-    }
-    setText("chess-offline-status", statusText);
+    const computerDetailId = humanColor === 1 ? "chess-offline-black-detail" : "chess-offline-white-detail";
+    setText(computerDetailId, `درجه سختی: ${DIFFICULTIES[difficulty]}`);
+    setText("chess-offline-status", aiThinking ? "کامپیوتر در حال فکر کردن است…" :
+      (status.done ? status.text : state.turn === humanColor ? "نوبت شماست" : "نوبت کامپیوتر است"));
     $("chess-offline-undo").disabled = aiThinking || moveHistory.length < 2;
     $("chess-offline-restart").disabled = aiThinking;
     $("chess-offline-board").setAttribute("aria-busy", aiThinking ? "true" : "false");
     renderBoard();
     if (status.done) {
       aiThinking = false;
-      setOfflineMessage(getOfflineResultText(status));
+      setOfflineMessage(status.text);
       return;
     }
     if (aiThinking) setOfflineMessage("کامپیوتر در حال بررسی حرکت‌هاست…");
     else if (state.turn === humanColor) setOfflineMessage(status.check ? "کیش هستی؛ با دقت حرکت کن." : `نوبت توست. مهره ${humanColor === 1 ? "سفید" : "سیاه"} را حرکت بده.`);
+    else setOfflineMessage("نوبت کامپیوتر است.");
   }
 
   function showPromotion(moves) {
@@ -218,6 +240,7 @@
   }
 
   function commitMove(move) {
+    const wasCapture = move.flag === "ep" || state.board[move.to] !== ".";
     const uci = rules.moveToUci(move);
     state = rules.applyMove(state, move);
     history.push(state);
@@ -225,6 +248,10 @@
     lastMoveUci = uci;
     selected = null;
     hidePromotion();
+    const status = rules.gameStatus(history);
+    if (status.done) window.ArcadeSFX?.play("chess-end");
+    else if (status.check) window.ArcadeSFX?.play("chess-check");
+    else window.ArcadeSFX?.play(wasCapture ? "chess-capture" : "chess-move");
   }
 
   function playHumanMove(move) {
@@ -262,7 +289,7 @@
       commitMove(move);
       const status = getStatus();
       render();
-      if (status.done) setOfflineMessage(getOfflineResultText(status));
+      if (status.done) setOfflineMessage(status.text);
       else if (status.check) setOfflineMessage("کیش! حالا نوبت توست.");
       else setOfflineMessage("نوبت توست. حرکت بعدی را انتخاب کن.");
     };
@@ -299,7 +326,13 @@
     selected = null;
     hidePromotion();
     render();
-    setOfflineMessage("یک نوبت به عقب برگشتی. دوباره حرکت کن.");
+    if (state.turn !== humanColor) {
+      aiThinking = true;
+      render();
+      requestComputerMove();
+    } else {
+      setOfflineMessage("یک نوبت به عقب برگشتی. دوباره حرکت کن.");
+    }
   }
 
   function returnToDifficulty() {
@@ -316,6 +349,8 @@
     $("chess-online-settings").classList.add("hidden");
     $("chess-offline-settings").classList.remove("hidden");
   }
+
+  chooseHumanColor(1);
 
   $("chess-select-online")?.addEventListener("click", () => {
     $("chess-mode-select").classList.add("hidden");
@@ -336,10 +371,29 @@
     $("chess-mode-select").classList.remove("hidden");
   });
 
+  function updateDifficultyLabel() {
+    const slider = $("chess-ai-difficulty");
+    if (!slider) return;
+    const selectedLevel = Math.max(1, Math.min(3, Math.round(Number(slider.value))));
+    setText("chess-ai-difficulty-name", DIFFICULTIES[selectedLevel]);
+    slider.setAttribute("aria-valuetext", DIFFICULTIES[selectedLevel]);
+  }
+
   const difficultySlider = $("chess-ai-difficulty");
-  difficultySlider?.addEventListener("input", () => {
-    setText("chess-ai-difficulty-name", DIFFICULTIES[Number(difficultySlider.value)] || "راحت");
-  });
+  difficultySlider?.addEventListener("input", updateDifficultyLabel);
+  difficultySlider?.addEventListener("change", updateDifficultyLabel);
+  updateDifficultyLabel();
+
+  function chooseHumanColor(color) {
+    humanColor = color === -1 ? -1 : 1;
+    const white = $("chess-color-white"), black = $("chess-color-black");
+    white?.classList.toggle("active", humanColor === 1);
+    black?.classList.toggle("active", humanColor === -1);
+    white?.setAttribute("aria-pressed", String(humanColor === 1));
+    black?.setAttribute("aria-pressed", String(humanColor === -1));
+  }
+  $("chess-color-white")?.addEventListener("click", () => chooseHumanColor(1));
+  $("chess-color-black")?.addEventListener("click", () => chooseHumanColor(-1));
   $("chess-start-offline")?.addEventListener("click", startOfflineGame);
   $("chess-offline-undo")?.addEventListener("click", undoTurn);
   $("chess-offline-restart")?.addEventListener("click", startOfflineGame);

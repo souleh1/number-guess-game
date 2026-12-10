@@ -25,6 +25,7 @@
   let requestBusy = false;
   let stopped = false;
   let pendingInlineQuery = "";
+  let lastAnimatedOnlineKey = "";
 
   function showChess() {
     document.querySelectorAll(".screen").forEach(screen => {
@@ -74,6 +75,18 @@
       const rank = { waiting: 0, active: 1, finished: 2 };
       if (newMoves < oldMoves) return;
       if (newMoves === oldMoves && (rank[data.status] ?? 0) < (rank[game.status] ?? 0)) return;
+      if (newMoves > oldMoves) {
+        const uci = (data.moves || []).at(-1) || "";
+        const previousBoard = parseFen(game.fen);
+        const from = uci.slice(0, 2), to = uci.slice(2, 4);
+        const movingPiece = previousBoard[from] || "";
+        const capture = !!previousBoard[to] || (movingPiece.toLowerCase() === "p" && from[0] !== to[0]);
+        if (data.status === "finished") window.ArcadeSFX?.play("chess-end");
+        else if (data.in_check) window.ArcadeSFX?.play("chess-check");
+        else window.ArcadeSFX?.play(capture ? "chess-capture" : "chess-move");
+      }
+    } else {
+      lastAnimatedOnlineKey = "";
     }
     game = { ...data, _receivedAt: performance.now() };
   }
@@ -166,19 +179,50 @@
     $("chess-resign").disabled = game.status !== "active";
   }
 
+  function squareViewPosition(square) {
+    const file = "abcdefgh".indexOf(square[0]);
+    const rank = Number(square[1]);
+    return game?.role === "black"
+      ? { col: 7 - file, row: rank - 1 }
+      : { col: file, row: 8 - rank };
+  }
+
+  function buildOnlineMoveAnimationMap(uci, squareSize) {
+    const map = new Map();
+    if (!uci || uci.length < 4) return map;
+    const add = (from, to) => {
+      const a = squareViewPosition(from), b = squareViewPosition(to);
+      map.set(to, { x: (a.col - b.col) * squareSize, y: (a.row - b.row) * squareSize });
+    };
+    const from = uci.slice(0, 2), to = uci.slice(2, 4);
+    add(from, to);
+    const rookMove = {
+      e1g1: ["h1", "f1"], e1c1: ["a1", "d1"],
+      e8g8: ["h8", "f8"], e8c8: ["a8", "d8"]
+    }[from + to];
+    if (rookMove) add(rookMove[0], rookMove[1]);
+    return map;
+  }
+
   function renderBoard() {
     if (!game) return;
     const boardData = parseFen(game.fen);
     const legal = game.legal_moves || [];
-    const last = (game.moves || []).slice(-1)[0] || "";
+    const last = (game.moves || []).at(-1) || "";
     const lastSquares = last.length >= 4 ? [last.slice(0, 2), last.slice(2, 4)] : [];
     const board = $("chess-board");
+    const animationKey = last ? `${game.id}:${(game.moves || []).length}:${last}` : "";
+    const shouldAnimate = !!animationKey && animationKey !== lastAnimatedOnlineKey;
+    const squareSize = (board.clientWidth || 400) / 8;
+    const animationMap = shouldAnimate ? buildOnlineMoveAnimationMap(last, squareSize) : new Map();
     board.textContent = "";
-    const files = "abcdefgh";
+    const ranks = game.role === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+    const files = game.role === "black" ? "hgfedcba" : "abcdefgh";
 
-    for (let rank = 8; rank >= 1; rank--) {
-      for (let file = 0; file < 8; file++) {
-        const squareName = files[file] + rank;
+    ranks.forEach((rank, rowIndex) => {
+      for (let fileIndex = 0; fileIndex < 8; fileIndex++) {
+        const squareName = files[fileIndex] + rank;
+        const file = "abcdefgh".indexOf(squareName[0]);
         const piece = boardData[squareName] || "";
         const button = document.createElement("button");
         button.type = "button";
@@ -197,19 +241,26 @@
           const span = document.createElement("span");
           span.className = "chess-piece " + (piece === piece.toUpperCase() ? "white" : "black");
           span.textContent = PIECES[piece] || "";
+          const animation = animationMap.get(squareName);
+          if (animation) {
+            span.classList.add("is-moving");
+            span.style.setProperty("--piece-start-x", `${animation.x}px`);
+            span.style.setProperty("--piece-start-y", `${animation.y}px`);
+          }
           button.appendChild(span);
         }
-        if (file === 0 || rank === 1) {
+        if (fileIndex === 0 || rowIndex === 7) {
           const coord = document.createElement("span");
           coord.className = "chess-coord";
-          coord.textContent = file === 0 && rank !== 1 ? String(rank) : files[file];
+          coord.textContent = fileIndex === 0 && rowIndex !== 7 ? String(rank) : squareName[0];
           button.appendChild(coord);
         }
         button.addEventListener("click", () => onSquareClick(squareName, piece));
         button.disabled = game.status !== "active" || !game.your_turn || requestBusy;
         board.appendChild(button);
       }
-    }
+    });
+    if (shouldAnimate) lastAnimatedOnlineKey = animationKey;
   }
 
   function render() {
@@ -263,7 +314,11 @@
       await refreshState(false);
     } finally {
       requestBusy = false;
-      renderBoard();
+      // Re-enable the squares without rebuilding the board; rebuilding here would
+      // interrupt the piece's move animation immediately after a successful move.
+      $("chess-board")?.querySelectorAll(".chess-square").forEach(square => {
+        square.disabled = !game || game.status !== "active" || !game.your_turn;
+      });
     }
   }
 

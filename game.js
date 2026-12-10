@@ -49,7 +49,7 @@ loadRecords();
 /* ---------------- Snake ---------------- */
 const snakeCanvas=$("snake-canvas"), snakeCtx=snakeCanvas.getContext("2d");
 const SNAKE_SIZE=12,CELL=22,GAP=3,PITCH=25,BOARD=(SNAKE_SIZE-1)*PITCH+CELL;
-let snakeLastTime=0,snakeAccumulator=0,snakeAnimFrom=[],snakeAnimTo=[],snakeAnimStart=0,snakeTurnLocked=false;
+let snakeLastTime=0,snakeAccumulator=0,snakeAnimFrom=[],snakeAnimTo=[],snakeAnimStart=0,snakeTurnLocked=false,snakeStepsSinceSound=0;
 function spawnSnakeFood(){
  const occupied=new Set(state.snakeBody.map(key)),free=[];
  for(let y=0;y<SNAKE_SIZE;y++)for(let x=0;x<SNAKE_SIZE;x++)if(!occupied.has(`${x},${y}`))free.push([x,y]);
@@ -57,7 +57,7 @@ function spawnSnakeFood(){
 }
 function startSnake(){
  stopGames();showScreen("snake");state.snakeScore=0;state.snakeDirection=state.snakeNextDirection="right";snakeTurnLocked=false;
- state.snakeBody=[[4,6],[3,6],[2,6]];spawnSnakeFood();
+ state.snakeBody=[[4,6],[3,6],[2,6]];snakeStepsSinceSound=0;spawnSnakeFood();
  $("snake-status").textContent="با کلیدهای جهت‌نما یا دکمه‌ها حرکت کن";$("snake-actions").innerHTML="";
  updateSnakeScore();snakeAnimFrom=state.snakeBody.map(p=>p.slice());snakeAnimTo=state.snakeBody.map(p=>p.slice());
  drawSnake(1);state.snakeRunning=true;snakeLastTime=performance.now();snakeAccumulator=0;requestAnimationFrame(snakeFrame);
@@ -71,6 +71,7 @@ function setSnakeDirection(d){
  state.snakeNextDirection=d;snakeTurnLocked=true;
 }
 function finishSnake(message){
+ window.ArcadeSFX?.play("snake-over");
  state.snakeRunning=false;$("snake-status").textContent=message;$("snake-status").style.color="#FDE68A";
  $("snake-actions").innerHTML='<button class="primary green" id="snake-restart">↻ بازی مجدد</button>';
  $("snake-restart").addEventListener("click",startSnake);saveRecord("snake",state.snakeScore);
@@ -83,8 +84,8 @@ function snakeStep(){
  if(x<0||y<0||x>=SNAKE_SIZE||y>=SNAKE_SIZE||collisionBody.some(p=>same(p,head))){finishSnake("بازی تموم شد! امتیازت ثبت شد.");return;}
  const old=state.snakeBody.map(p=>p.slice());
  state.snakeBody.unshift(head);
- if(eating){state.snakeScore+=10;spawnSnakeFood();if(!state.snakeFood){finishSnake("عالیه! تمام صفحه رو پر کردی!");return;}}
- else state.snakeBody.pop();
+ if(eating){state.snakeScore+=10;window.ArcadeSFX?.play("snake-eat");spawnSnakeFood();if(!state.snakeFood){finishSnake("عالیه! تمام صفحه رو پر کردی!");return;}}
+ else {state.snakeBody.pop();snakeStepsSinceSound++;if(snakeStepsSinceSound%4===0)window.ArcadeSFX?.play("snake-step");}
  snakeAnimFrom=old;snakeAnimTo=state.snakeBody.map(p=>p.slice());snakeAnimStart=performance.now();
  updateSnakeScore();snakeTurnLocked=false;
 }
@@ -354,6 +355,7 @@ function resetMazePositions(){
  mazeAnimFromPlayer=state.mazePlayer.slice();mazeAnimToPlayer=state.mazePlayer.slice();mazeAnimFromGhosts=state.mazeGhosts.map(p=>p.slice());mazeAnimToGhosts=state.mazeGhosts.map(p=>p.slice());mazeAnimStart=performance.now();
 }
 function finishMaze(message){
+ window.ArcadeSFX?.play(message.includes("تبریک") ? "pacman-level" : "pacman-over");
  state.mazeOver=true;state.mazeRunning=false;mazeFinishMessage=message;
  $("maze-actions").innerHTML='<button class="primary green" id="maze-restart">↻ بازی مجدد</button>';$("maze-restart").addEventListener("click",startMaze);saveRecord("maze",state.mazeScore);
 }
@@ -365,6 +367,7 @@ function handleMazeCollision(){
  });
  if(!hit.length)return false;
  if(state.mazePowerTicks>0){
+  window.ArcadeSFX?.play("pacman-ghost");
   hit.forEach(i=>{
    const from=state.mazeGhosts[i].slice(),to=state.mazeGhostStarts[i].slice();
    state.mazeScore+=200;state.mazeGhosts[i]=to.slice();state.mazeGhostPrevious[i]=null;
@@ -372,6 +375,7 @@ function handleMazeCollision(){
   });
   mazeAnimFromGhosts=state.mazeGhosts.map(p=>p.slice());mazeAnimToGhosts=state.mazeGhosts.map(p=>p.slice());updateMazeLabels();return false;
  }
+ window.ArcadeSFX?.play("pacman-hit");
  state.mazeLives--;if(state.mazeLives<=0){finishMaze("ارواح گیرت انداختند! بازی تمام شد.");return true;}
  resetMazePositions();drawMaze();updateMazeLabels();return false;
 }
@@ -382,7 +386,7 @@ function loadMazeLevel(level){
 }
 function advanceMazeLevel(){
  if(state.mazeLevel>=MAX_LEVEL){finishMaze("تبریک! هر ۱۰ مرحله را کامل کردی! 🏆");return;}
- const next=state.mazeLevel+1;state.mazeLevel=next;state.mazeLives=3;loadMazeLevel(next);
+ const next=state.mazeLevel+1;window.ArcadeSFX?.play("pacman-level");state.mazeLevel=next;state.mazeLives=3;loadMazeLevel(next);
 }
 function stepSecondsForLevel(level){return Math.max(.105,.215-(level-1)*.0105);}
 function mazeStep(){
@@ -392,8 +396,8 @@ function mazeStep(){
  if(!mazeWall(px+qx,py+qy))state.mazeDirection=state.mazeNextDirection;
  const [dx,dy]=dirs[state.mazeDirection],next=[px+dx,py+dy];if(!mazeWall(...next))state.mazePlayer=next;
  let collected=false,k=key(state.mazePlayer);
- if(state.mazeDots.has(k)){state.mazeDots.delete(k);state.mazeScore+=10;collected=true;}
- if(state.mazePowerTiles.has(k)){state.mazePowerTiles.delete(k);state.mazeScore+=50;state.mazePowerTicks=32+level;collected=true;}
+ if(state.mazeDots.has(k)){state.mazeDots.delete(k);state.mazeScore+=10;window.ArcadeSFX?.play("pacman-dot");collected=true;}
+ if(state.mazePowerTiles.has(k)){state.mazePowerTiles.delete(k);state.mazeScore+=50;state.mazePowerTicks=32+level;window.ArcadeSFX?.play("pacman-power");collected=true;}
  const ghostEvery=Math.max(1,3-Math.floor((level-1)/4));if(state.mazeTicks%ghostEvery===0)moveGhosts();
  if(state.mazePowerTicks>0)state.mazePowerTicks--;
  mazeAnimFromPlayer=previousPlayer;mazeAnimToPlayer=state.mazePlayer.slice();
